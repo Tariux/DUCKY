@@ -1,22 +1,30 @@
-# Debug Tool
+# 🚀 Microservice Monitoring System
 
-Zero-config auto-instrumentation with a web UI for Node.js HTTP/HTTPS servers.
+Production-ready monitoring for Node.js microservices.
 
-## Setup
-1. Install: `npm install`
-2. Add `require('debug-tool')` at the top of your entry file.
-3. Run: `npm start`
-4. View UI: `http://localhost:8080/logs` or `http://localhost:8080/traces`
-5. Real-time updates: WebSocket at `ws://localhost:8081`
+## Quick Start
+```bash
+npm install
+npm start
+```
 
-## Features
-- Auto-instruments HTTP/HTTPS servers, outgoing requests, promises, and errors.
-- Logs to `./logs/app.log`.
-- In-memory traces for speed.
-- Web UI for logs and traces.
-- Cluster-compatible.
+Visit: http://localhost:3000/health
 
-## Output
-- Logs: `./logs/app.log` and `http://localhost:8080/logs`
-- Traces: `http://localhost:8080/traces`
-- Real-time: WebSocket at `ws://localhost:8081`
+## API Endpoints
+
+- GET /health - Health status
+- GET /metrics - Detailed metrics
+- GET /trace - Active traces
+- GET /resources - Resource usage
+- POST /test-operation - Test operation
+- GET /simulate-work/:duration - Simulate work
+
+## Testing
+```bash
+npm test      # Unit tests
+npm run fuzz  # Fuzz test (1000 requests)
+```
+
+## Logs
+
+Located in: `logs/YYYY-MM-DDTHH-mm-ss_PID<PID>_<SESSION>/`

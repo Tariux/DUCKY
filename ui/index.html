@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Microservice Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: monospace; background: #0a0e27; color: #e0e0e0; line-height: 1.4; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        header { background: #1a1f3a; border: 1px solid #14b8a6; border-left: 4px solid #14b8a6; padding: 20px; margin-bottom: 20px; border-radius: 4px; }
+        h1 { color: #14b8a6; margin-bottom: 10px; }
+        .header-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-top: 10px; font-size: 12px; }
+        .header-item { background: #0a0e27; padding: 8px; border-left: 2px solid #14b8a6; }
+        .label { color: #888; font-size: 10px; text-transform: uppercase; }
+        .value { color: #14b8a6; font-weight: bold; font-family: 'Courier New'; }
+        
+        .controls { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .btn { padding: 8px 16px; background: #14b8a6; color: #0a0e27; border: none; cursor: pointer; font-weight: bold; border-radius: 3px; font-family: monospace; }
+        .btn:hover { background: #0f9b85; }
+        .btn-secondary { background: #333; color: #e0e0e0; }
+        .btn-secondary:hover { background: #444; }
+        
+        .filter-group { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #1a1f3a; border-radius: 3px; }
+        .filter-group label { color: #888; font-size: 11px; margin-right: 5px; }
+        .filter-group select, .filter-group input { background: #0a0e27; color: #e0e0e0; border: 1px solid #333; padding: 6px 10px; border-radius: 3px; font-family: monospace; font-size: 11px; }
+        .filter-group input { min-width: 200px; }
+        
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #333; }
+        .tab { padding: 10px 15px; cursor: pointer; color: #888; border-bottom: 2px solid transparent; }
+        .tab:hover { color: #14b8a6; }
+        .tab.active { color: #14b8a6; border-bottom-color: #14b8a6; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { background: #1a1f3a; border: 1px solid #333; border-left: 3px solid #14b8a6; padding: 15px; border-radius: 3px; }
+        .card-title { color: #888; font-size: 11px; text-transform: uppercase; margin-bottom: 8px; }
+        .card-value { font-size: 24px; color: #14b8a6; font-weight: bold; margin-bottom: 5px; }
+        .card-sub { font-size: 11px; color: #666; }
+        
+        .section { background: #1a1f3a; border: 1px solid #333; padding: 15px; margin-bottom: 20px; border-radius: 3px; }
+        .section-title { color: #14b8a6; font-size: 14px; font-weight: bold; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #333; }
+        
+        table { width: 100%; font-size: 12px; border-collapse: collapse; }
+        th { background: #0a0e27; padding: 10px; text-align: left; color: #888; border-bottom: 1px solid #333; text-transform: uppercase; font-size: 10px; }
+        td { padding: 10px; border-bottom: 1px solid #333; vertical-align: top; }
+        tr:hover { background: #0f172a; }
+        
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 3px; font-size: 10px; font-weight: bold; }
+        .badge-ok { background: rgba(20, 184, 166, 0.2); color: #14b8a6; }
+        .badge-error { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+        .badge-warn { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+        .badge-info { background: rgba(59, 130, 246, 0.2); color: #3b82f6; }
+        .badge-debug { background: rgba(139, 92, 246, 0.2); color: #8b5cf6; }
+        
+        .status { display: flex; align-items: center; gap: 8px; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: #14b8a6; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        .loading { text-align: center; padding: 20px; color: #888; }
+        pre { background: #0a0e27; padding: 10px; border-radius: 4px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+
+        .tooltip { position: relative; }
+        .tooltip .tooltiptext {
+            visibility: hidden; width: 400px; background-color: #0f172a; color: #fff; text-align: left;
+            border-radius: 6px; padding: 10px; position: absolute; z-index: 1;
+            bottom: 125%; left: 50%; margin-left: -200px; opacity: 0; transition: opacity 0.3s;
+            border: 1px solid #14b8a6; font-size: 11px;
+        }
+        .tooltip:hover .tooltiptext { visibility: visible; opacity: 1; }
+        
+        .stats-mini { display: flex; gap: 15px; margin-top: 8px; }
+        .stats-mini-item { flex: 1; background: #0a0e27; padding: 10px; border-radius: 3px; }
+        .stats-mini-label { color: #666; font-size: 9px; text-transform: uppercase; }
+        .stats-mini-value { color: #14b8a6; font-size: 16px; font-weight: bold; margin-top: 3px; }
+        
+        .span-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 15px; }
+        .span-card { background: #1a1f3a; border: 1px solid #333; border-radius: 6px; padding: 16px; position: relative; transition: all 0.2s ease; cursor: pointer; }
+        .span-card:hover { border-color: #14b8a6; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(20, 184, 166, 0.1); }
+        .span-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+        .span-card-title { font-size: 14px; font-weight: bold; color: #14b8a6; margin-bottom: 4px; }
+        .span-card-id { font-size: 10px; color: #666; font-family: 'Courier New'; }
+        .span-card-duration { font-size: 20px; font-weight: bold; color: #14b8a6; }
+        .span-card-duration-label { font-size: 9px; color: #666; text-transform: uppercase; }
+        .span-card-body { margin-top: 12px; }
+        .span-card-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #0a0e27; }
+        .span-card-row:last-child { border-bottom: none; }
+        .span-card-label { color: #888; font-size: 11px; }
+        .span-card-value { color: #e0e0e0; font-size: 11px; font-weight: bold; }
+        .span-card-events { margin-top: 10px; padding-top: 10px; border-top: 1px solid #333; }
+        .span-card-events-title { color: #888; font-size: 10px; text-transform: uppercase; margin-bottom: 6px; }
+        .span-event { background: #0a0e27; padding: 6px 8px; border-radius: 3px; margin-bottom: 4px; font-size: 10px; }
+        .span-event-name { color: #14b8a6; font-weight: bold; }
+        .span-event-time { color: #666; margin-left: 8px; }
+        .span-card-metadata { margin-top: 10px; }
+        .span-card-metadata pre { font-size: 9px; max-height: 100px; overflow-y: auto; }
+        .span-error-indicator { position: absolute; top: 10px; right: 10px; width: 8px; height: 8px; background: #ef4444; border-radius: 50%; animation: pulse-error 2s infinite; }
+        @keyframes pulse-error { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📊 Microservice Monitor</h1>
+            <div class="header-grid">
+                <div class="header-item"><div class="label">Process ID</div><div class="value" id="pid">...</div></div>
+                <div class="header-item"><div class="label">Session ID</div><div class="value" id="session">...</div></div>
+                <div class="header-item"><div class="label">Uptime</div><div class="value" id="uptime">...</div></div>
+                <div class="header-item"><div class="label">Status</div><div class="status"><div class="dot"></div><span style="color: #14b8a6;">Running</span></div></div>
+            </div>
+        </header>
+
+        <div class="controls">
+            <button class="btn" onclick="refreshAll()">🔄 Refresh</button>
+            <button class="btn" onclick="toggleAuto()" id="autoBtn">⏱ Auto: ON</button>
+            <div id="filterControls" style="display: flex; gap: 10px; margin-left: auto;"></div>
+            <span style="font-size: 12px; color: #666;">Last: <span id="lastUpdate">never</span></span>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('overview', this)">Overview</div>
+            <div class="tab" onclick="switchTab('resources', this)">Resources</div>
+            <div class="tab" onclick="switchTab('traces', this)">Traces</div>
+            <div class="tab" onclick="switchTab('performance', this)">Performance</div>
+            <div class="tab" onclick="switchTab('logs', this)">Logs</div>
+            <div class="tab" onclick="switchTab('info', this)">Info</div>
+        </div>
+
+        <div id="overview" class="tab-content active">
+            <div class="grid">
+                <div class="card">
+                    <div class="card-title">Total Requests</div>
+                    <div class="card-value" id="requests">0</div>
+                    <div class="card-sub">All-time</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Unhandled Rejections</div>
+                    <div class="card-value" id="rejections">0</div>
+                    <div class="card-sub">Critical errors</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Memory Usage</div>
+                    <div class="card-value" id="memory">0 MB</div>
+                    <div class="card-sub">Heap used</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Event Loop Lag (p99)</div>
+                    <div class="card-value" id="eventLoopLag">0.00 ms</div>
+                    <div class="card-sub">Performance indicator</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Active Handles</div>
+                    <div class="card-value" id="overviewHandles">0</div>
+                    <div class="card-sub">Open resources</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">CPU Usage</div>
+                    <div class="card-value" id="overviewCpu">0%</div>
+                    <div class="card-sub">Current load</div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">Recent Activity</div>
+                <div class="stats-mini">
+                    <div class="stats-mini-item">
+                        <div class="stats-mini-label">Total Errors</div>
+                        <div class="stats-mini-value" id="overviewErrors">0</div>
+                    </div>
+                    <div class="stats-mini-item">
+                        <div class="stats-mini-label">Total Warnings</div>
+                        <div class="stats-mini-value" id="overviewWarnings">0</div>
+                    </div>
+                    <div class="stats-mini-item">
+                        <div class="stats-mini-label">Recent Spans</div>
+                        <div class="stats-mini-value" id="overviewSpans">0</div>
+                    </div>
+                    <div class="stats-mini-item">
+                        <div class="stats-mini-label">Success Rate</div>
+                        <div class="stats-mini-value" id="overviewSuccessRate">100%</div>
+                    </div>
+                    <div class="stats-mini-item">
+                        <div class="stats-mini-label">Avg Response Time</div>
+                        <div class="stats-mini-value" id="overviewAvgResponse">0ms</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="resources" class="tab-content">
+            <div class="grid">
+                <div class="card"><div class="card-title">Active Handles</div><div class="card-value" id="resHandles">0</div></div>
+                <div class="card"><div class="card-title">Active Requests</div><div class="card-value" id="resRequests">0</div></div>
+            </div>
+            <div class="section">
+                <div class="section-title">Resource Breakdown</div>
+                <table id="resourceTable">
+                    <thead><tr><th>Handle Type</th><th>Count</th></tr></thead>
+                    <tbody><tr><td colspan="2" class="loading">Loading...</td></tr></tbody>
+                </table>
+            </div>
+            <div class="section">
+                <div class="section-title">Garbage Collection</div>
+                <table id="gcTable">
+                    <thead><tr><th>GC Type</th><th>Count</th><th>Total Duration (ms)</th></tr></thead>
+                    <tbody><tr><td colspan="3" class="loading">Loading...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="traces" class="tab-content">
+            <div id="spanCardsContainer" class="loading" style="text-align: left; padding: 40px; color: #888;">Loading traces...</div>
+        </div>
+
+        <div id="performance" class="tab-content">
+             <div class="section">
+                <div class="section-title">Recent Request Timings</div>
+                <table>
+                    <thead><tr><th>Endpoint</th><th>Method</th><th>Duration (ms)</th><th>Status</th><th>Timestamp</th></tr></thead>
+                    <tbody id="timingTable"><tr><td colspan="5" class="loading">No data yet...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="logs" class="tab-content">
+            <div class="section">
+                <div class="section-title">Recent Log Entries</div>
+                <table>
+                    <thead><tr><th>Timestamp</th><th>Level</th><th>Message</th><th>Data</th></tr></thead>
+                    <tbody id="logTable"><tr><td colspan="4" class="loading">Loading logs...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="info" class="tab-content">
+             <div class="section">
+                <div class="section-title">Process Information</div>
+                 <table>
+                    <tbody>
+                        <tr><td>Process Name</td><td id="processName">N/A</td></tr>
+                        <tr><td>Start Time</td><td id="startTime">N/A</td></tr>
+                        <tr><td>Logs Directory</td><td id="logsDir">N/A</td></tr>
+                    </tbody>
+                 </table>
+            </div>
+            <div class="section">
+                <div class="section-title">Socket Servers</div>
+                 <table id="socketServersTable">
+                    <thead><tr><th>Type</th><th>Port</th><th>Connections</th><th>Creation Stack</th></tr></thead>
+                    <tbody><tr><td colspan="4" class="loading">No socket servers detected.</td></tr></tbody>
+                 </table>
+            </div>
+            <div class="section">
+                <div class="section-title">Socket Connections</div>
+                 <table id="socketConnectionsTable">
+                    <thead><tr><th>Type</th><th>Remote Address</th><th>Remote Port</th><th>Creation Stack</th></tr></thead>
+                    <tbody><tr><td colspan="4" class="loading">No socket connections detected.</td></tr></tbody>
+                 </table>
+            </div>
+            <div class="section">
+                <div class="section-title">System Metrics</div>
+                 <table>
+                    <tbody>
+                        <tr><td>CPU Usage</td><td id="cpuUsage">N/A</td></tr>
+                        <tr><td>Total Memory</td><td id="totalMemory">N/A</td></tr>
+                        <tr><td>Free Memory</td><td id="freeMemory">N/A</td></tr>
+                        <tr><td>Memory Usage (%)</td><td id="memoryUsagePercent">N/A</td></tr>
+                    </tbody>
+                 </table>
+            </div>
+            <div class="section">
+                <div class="section-title">Log Metrics</div>
+                 <table>
+                    <tbody>
+                        <tr><td>Total Requests</td><td id="logMetricsRequests">N/A</td></tr>
+                        <tr><td>Errors</td><td id="logMetricsErrors">N/A</td></tr>
+                        <tr><td>Unhandled Rejections</td><td id="logMetricsRejections">N/A</td></tr>
+                        <tr><td>Warnings</td><td id="logMetricsWarnings">N/A</td></tr>
+                        <tr><td>Critical Errors</td><td id="logMetricsCritical">N/A</td></tr>
+                    </tbody>
+                 </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const WS_API = 'ws://localhost:3001';
+        let ws;
+        let autoRefresh = true;
+        let refreshInterval;
+        let rawData = {
+            logs: [],
+            spans: [],
+            timings: []
+        };
+        let filters = {
+            logs: { level: 'all', search: '' },
+            traces: { status: 'all' },
+            performance: { status: 'all' }
+        };
+
+        function formatBytes(b) {
+            if (!b || b === 0) return '0 B';
+            const k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(b) / Math.log(k));
+            return parseFloat((b / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function formatUptime(ms) {
+            if (!ms) return '0s';
+            const s = Math.floor(ms / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+            if (d > 0) return `${d}d ${h % 24}h`;
+            if (h > 0) return `${h}h ${m % 60}m`;
+            if (m > 0) return `${m}m ${s % 60}s`;
+            return `${s}s`;
+        }
+
+        async function fetchData(endpoint) {
+            try {
+                const res = await fetch(`http://localhost:3001/diag/${endpoint}`);
+                if (!res.ok) {
+                    console.error(`Fetch failed for ${endpoint}: ${res.status}`);
+                    document.querySelector('.dot').style.background = '#ef4444';
+                    return null;
+                }
+                document.querySelector('.dot').style.background = '#14b8a6';
+                return await res.json();
+            } catch (e) {
+                console.error(`Fetch error for ${endpoint}:`, e);
+                document.querySelector('.dot').style.background = '#ef4444';
+                return null;
+            }
+        }
+
+        function updateFilterControls(tab) {
+            const filterDiv = document.getElementById('filterControls');
+            filterDiv.innerHTML = '';
+
+            if (tab === 'logs') {
+                filterDiv.innerHTML = `
+                    <div class="filter-group">
+                        <label>Level:</label>
+                        <select id="logLevelFilter" onchange="applyLogFilter()">
+                            <option value="all">All</option>
+                            <option value="error">Error</option>
+                            <option value="warn">Warning</option>
+                            <option value="info">Info</option>
+                            <option value="debug">Debug</option>
+                            <option value="critical">Critical</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label>Search:</label>
+                        <input type="text" id="logSearchFilter" placeholder="Search in messages..." oninput="applyLogFilter()">
+                    </div>
+                    <button class="btn btn-secondary" onclick="clearLogFilters()">Clear</button>
+                `;
+            } else if (tab === 'traces') {
+                filterDiv.innerHTML = `
+                    <div class="filter-group">
+                        <label>Status:</label>
+                        <select id="traceStatusFilter" onchange="applyTraceFilter()">
+                            <option value="all">All</option>
+                            <option value="success">Success</option>
+                            <option value="error">Error</option>
+                            <option value="pending">Pending</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-secondary" onclick="clearTraceFilters()">Clear</button>
+                `;
+            } else if (tab === 'performance') {
+                filterDiv.innerHTML = `
+                    <div class="filter-group">
+                        <label>Status:</label>
+                        <select id="perfStatusFilter" onchange="applyPerfFilter()">
+                            <option value="all">All</option>
+                            <option value="success">Success (2xx-3xx)</option>
+                            <option value="error">Error (4xx-5xx)</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-secondary" onclick="clearPerfFilters()">Clear</button>
+                `;
+            }
+        }
+
+        function applyLogFilter() {
+            const level = document.getElementById('logLevelFilter')?.value || 'all';
+            const search = document.getElementById('logSearchFilter')?.value.toLowerCase() || '';
+            filters.logs = { level, search };
+            renderLogs();
+        }
+
+        function clearLogFilters() {
+            filters.logs = { level: 'all', search: '' };
+            document.getElementById('logLevelFilter').value = 'all';
+            document.getElementById('logSearchFilter').value = '';
+            renderLogs();
+        }
+
+        function applyTraceFilter() {
+            const status = document.getElementById('traceStatusFilter')?.value || 'all';
+            filters.traces = { status };
+            renderTraces();
+        }
+
+        function clearTraceFilters() {
+            filters.traces = { status: 'all' };
+            document.getElementById('traceStatusFilter').value = 'all';
+            renderTraces();
+        }
+
+        function applyPerfFilter() {
+            const status = document.getElementById('perfStatusFilter')?.value || 'all';
+            filters.performance = { status };
+            renderPerformance();
+        }
+
+        function clearPerfFilters() {
+            filters.performance = { status: 'all' };
+            document.getElementById('perfStatusFilter').value = 'all';
+            renderPerformance();
+        }
+
+        function getBadgeForLevel(level) {
+            const levels = { error: 'badge-error', warn: 'badge-warn', info: 'badge-info', critical: 'badge-error' };
+            return levels[level] || 'badge-debug';
+        }
+
+        function createTooltip(span) {
+            let tooltipContent = `<strong>Span ID:</strong> ${span.spanId}<br/>`;
+            tooltipContent += `<strong>Name:</strong> ${span.name}<br/>`;
+            tooltipContent += `<strong>Duration:</strong> ${(span.duration || 0).toFixed(2)} ms<br/>`;
+            tooltipContent += `<strong>Status:</strong> ${span.status}<br/>`;
+            if (span.parentSpanId) {
+                tooltipContent += `<strong>Parent Span ID:</strong> ${span.parentSpanId}<br/>`;
+            }
+            if (span.type) {
+                tooltipContent += `<strong>Type:</strong> ${span.type}<br/>`;
+            }
+            if (span.error) {
+                tooltipContent += `<strong>Error:</strong> <pre>${JSON.stringify(span.error, null, 2)}</pre>`;
+            }
+            if (span.metadata && Object.keys(span.metadata).length > 0) {
+                tooltipContent += `<strong>Metadata:</strong> <pre>${JSON.stringify(span.metadata, null, 2)}</pre>`;
+            }
+            if (span.events && span.events.length > 0) {
+                tooltipContent += `<strong>Events:</strong><br/>`;
+                span.events.forEach(event => {
+                    tooltipContent += `&nbsp;&nbsp;- ${event.name} @ ${new Date(event.timestamp).toLocaleTimeString()}<br/>`;
+                    if (event.data && Object.keys(event.data).length > 0) {
+                        tooltipContent += `&nbsp;&nbsp;&nbsp;&nbsp;<pre>${JSON.stringify(event.data, null, 2)}</pre>`;
+                    }
+                });
+            }
+            return tooltipContent;
+        }
+
+        function renderLogs() {
+            let filtered = rawData.logs || [];
+            
+            if (filters.logs.level !== 'all') {
+                filtered = filtered.filter(log => log.level === filters.logs.level);
+            }
+            
+            if (filters.logs.search) {
+                filtered = filtered.filter(log => 
+                    log.message.toLowerCase().includes(filters.logs.search) ||
+                    JSON.stringify(log.data).toLowerCase().includes(filters.logs.search)
+                );
+            }
+
+            const tbody = document.getElementById('logTable');
+            if (filtered.length > 0) {
+                tbody.innerHTML = filtered.map(log => `
+                    <tr>
+                        <td>${new Date(log.timestamp).toLocaleTimeString()}</td>
+                        <td><span class="badge ${getBadgeForLevel(log.level)}">${log.level.toUpperCase()}</span></td>
+                        <td>${log.message}</td>
+                        <td>${Object.keys(log.data).length > 0 ? `<pre>${JSON.stringify(log.data, null, 2)}</pre>` : ''}</td>
+                    </tr>`).join('');
+            } else {
+                tbody.innerHTML = '<tr><td colspan="4" class="loading">No log entries match the filter.</td></tr>';
+            }
+        }
+
+        function renderTraces() {
+            let filtered = rawData.spans || [];
+            
+            if (filters.traces.status !== 'all') {
+                filtered = filtered.filter(span => span.status === filters.traces.status);
+            }
+
+            const container = document.getElementById('spanCardsContainer');
+            if (filtered.length > 0) {
+                container.className = 'span-cards';
+                container.innerHTML = filtered.map(span => {
+                    const statusClass = span.status === 'success' ? 'badge-ok' : span.status === 'error' ? 'badge-error' : 'badge-warn';
+                    const hasError = span.status === 'error' || span.error;
+                    
+                    let eventsHtml = '';
+                    if (span.events && span.events.length > 0) {
+                        eventsHtml = `
+                            <div class="span-card-events">
+                                <div class="span-card-events-title">Events (${span.events.length})</div>
+                                ${span.events.slice(0, 3).map(event => `
+                                    <div class="span-event">
+                                        <span class="span-event-name">${event.name}</span>
+                                        <span class="span-event-time">${new Date(event.timestamp).toLocaleTimeString()}</span>
+                                    </div>
+                                `).join('')}
+                                ${span.events.length > 3 ? `<div style="color: #666; font-size: 9px; margin-top: 4px;">+${span.events.length - 3} more events</div>` : ''}
+                            </div>
+                        `;
+                    }
+                    
+                    let metadataHtml = '';
+                    if (span.metadata && Object.keys(span.metadata).length > 0) {
+                        metadataHtml = `
+                            <div class="span-card-metadata">
+                                <pre>${JSON.stringify(span.metadata, null, 2)}</pre>
+                            </div>
+                        `;
+                    }
+                    
+                    let errorHtml = '';
+                    if (span.error) {
+                        errorHtml = `
+                            <div class="span-card-row">
+                                <span class="span-card-label">Error</span>
+                                <span class="span-card-value" style="color: #ef4444;">${span.error.message || 'Error occurred'}</span>
+                            </div>
+                        `;
+                    }
+                    
+                    return `
+                        <div class="span-card">
+                            ${hasError ? '<div class="span-error-indicator"></div>' : ''}
+                            <div class="span-card-header">
+                                <div>
+                                    <div class="span-card-title">${span.name}</div>
+                                    <div class="span-card-id">ID: ${span.spanId}</div>
+                                </div>
+                                <div style="text-align: right;">
+                                    <div class="span-card-duration">${(span.duration || 0).toFixed(2)}</div>
+                                    <div class="span-card-duration-label">ms</div>
+                                </div>
+                            </div>
+                            <div class="span-card-body">
+                                <div class="span-card-row">
+                                    <span class="span-card-label">Status</span>
+                                    <span class="badge ${statusClass}">${span.status.toUpperCase()}</span>
+                                </div>
+                                ${span.type ? `
+                                    <div class="span-card-row">
+                                        <span class="span-card-label">Type</span>
+                                        <span class="span-card-value">${span.type}</span>
+                                    </div>
+                                ` : ''}
+                                ${span.parentSpanId ? `
+                                    <div class="span-card-row">
+                                        <span class="span-card-label">Parent</span>
+                                        <span class="span-card-value" style="font-size: 9px;">${span.parentSpanId}</span>
+                                    </div>
+                                ` : ''}
+                                ${errorHtml}
+                            </div>
+                            ${eventsHtml}
+                            ${metadataHtml}
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                container.className = 'loading';
+                container.style.cssText = 'text-align: center; padding: 40px; color: #888;';
+                container.innerHTML = 'No traces match the filter.';
+            }
+        }
+
+        function renderPerformance() {
+            let filtered = rawData.timings || [];
+            
+            if (filters.performance.status === 'success') {
+                filtered = filtered.filter(r => r.statusCode < 400);
+            } else if (filters.performance.status === 'error') {
+                filtered = filtered.filter(r => r.statusCode >= 400);
+            }
+
+            const tbody = document.getElementById('timingTable');
+            if (filtered.length > 0) {
+                tbody.innerHTML = filtered.slice(-10).reverse().map(r => `
+                    <tr>
+                        <td>${r.url}</td><td>${r.method}</td><td>${r.duration}</td>
+                        <td><span class="badge ${r.statusCode < 400 ? 'badge-ok' : 'badge-error'}">${r.statusCode}</span></td>
+                        <td>${new Date(r.timestamp).toLocaleTimeString()}</td>
+                    </tr>`).join('');
+            } else {
+                tbody.innerHTML = '<tr><td colspan="5" class="loading">No request timings match the filter.</td></tr>';
+            }
+        }
+
+        async function updateOverview() {
+            const d = await fetchData('health');
+            if (!d) return;
+
+            document.getElementById('pid').textContent = d.processId || 'N/A';
+            document.getElementById('session').textContent = d.sessionId?.substring(0, 12) || 'N/A';
+            document.getElementById('uptime').textContent = formatUptime(d.uptime);
+            document.getElementById('requests').textContent = d.requests || 0;
+            document.getElementById('rejections').textContent = d.unhandledRejections || 0;
+            document.getElementById('memory').textContent = formatBytes(d.memory?.heapUsed);
+
+            const lag = d.resources?.eventLoop?.p99;
+            document.getElementById('eventLoopLag').textContent = lag ? `${(lag / 1e6).toFixed(2)} ms` : 'N/A';
+            
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+        }
+
+        async function updateResources() {
+            const d = await fetchData('resources');
+            if (!d) return;
+
+            document.getElementById('resHandles').textContent = d.handles?.active_handles || 0;
+            document.getElementById('resRequests').textContent = d.handles?.active_requests || 0;
+
+            const resourceBody = document.getElementById('resourceTable')?.querySelector('tbody');
+            if (resourceBody && d.resourceMap && Object.keys(d.resourceMap).length > 0) {
+                 resourceBody.innerHTML = Object.entries(d.resourceMap).map(([type, { count }]) => `
+                    <tr><td>${type}</td><td>${count}</td></tr>
+                `).join('');
+            } else if (resourceBody) {
+                resourceBody.innerHTML = '<tr><td colspan="2" class="loading">No active handles detected.</td></tr>';
+            }
+
+            const gcBody = document.getElementById('gcTable')?.querySelector('tbody');
+            if (gcBody && d.advanced?.gc && Object.keys(d.advanced.gc).length > 0) {
+                gcBody.innerHTML = Object.values(d.advanced.gc).map(gc => `
+                    <tr><td>${gc.kindName}</td><td>${gc.count}</td><td>${gc.totalDuration.toFixed(2)}</td></tr>
+                `).join('');
+            } else if (gcBody) {
+                gcBody.innerHTML = '<tr><td colspan="3" class="loading">No GC data available.</td></tr>';
+            }
+        }
+
+        async function updateTraces() {
+            const d = await fetchData('trace');
+            if (!d) return;
+            rawData.spans = d;
+            renderTraces();
+        }
+
+        async function updateLogs() {
+            const logs = await fetchData('logs');
+            if (!logs) return;
+            rawData.logs = logs;
+            renderLogs();
+        }
+
+        async function updatePerformance() {
+            const d = await fetchData('metrics');
+            if (!d || !d.requestTimings) return;
+            rawData.timings = d.requestTimings;
+            renderPerformance();
+        }
+
+        async function updateInfo() {
+            const d = await fetchData('info');
+            if (!d) return;
+            document.getElementById('processName').textContent = d.processName || 'N/A';
+            document.getElementById('startTime').textContent = new Date(d.startTime).toLocaleString();
+            document.getElementById('logsDir').textContent = d.logsDir || 'N/A';
+
+            if (d.systemMetrics) {
+                document.getElementById('cpuUsage').textContent = `${(d.systemMetrics.cpu.currentLoad || 0).toFixed(2)}%`;
+                document.getElementById('totalMemory').textContent = formatBytes(d.systemMetrics.totalMemory);
+                document.getElementById('freeMemory').textContent = formatBytes(d.systemMetrics.freeMemory);
+                const usedMemory = d.systemMetrics.totalMemory - d.systemMetrics.freeMemory;
+                const memoryUsagePercent = (usedMemory / d.systemMetrics.totalMemory * 100).toFixed(2);
+                document.getElementById('memoryUsagePercent').textContent = `${memoryUsagePercent}%`;
+            }
+
+            if (d.logMetrics) {
+                document.getElementById('logMetricsRequests').textContent = d.logMetrics.requests || 0;
+                document.getElementById('logMetricsErrors').textContent = d.logMetrics.errors || 0;
+                document.getElementById('logMetricsRejections').textContent = d.logMetrics.unhandledRejections || 0;
+                document.getElementById('logMetricsWarnings').textContent = d.logMetrics.warnings || 0;
+                document.getElementById('logMetricsCritical').textContent = d.logMetrics.critical || 0;
+            }
+        }
+
+        function updateOverviewStats(data) {
+            // Update additional overview items
+            if (data.info?.logMetrics) {
+                document.getElementById('overviewErrors').textContent = data.info.logMetrics.errors || 0;
+                document.getElementById('overviewWarnings').textContent = data.info.logMetrics.warnings || 0;
+            }
+            
+            if (data.spans) {
+                document.getElementById('overviewSpans').textContent = data.spans.length || 0;
+            }
+            
+            if (data.resources?.handles) {
+                document.getElementById('overviewHandles').textContent = data.resources.handles.active_handles || 0;
+            }
+            
+            if (data.info?.systemMetrics?.cpu) {
+                document.getElementById('overviewCpu').textContent = `${(data.info.systemMetrics.cpu.currentLoad || 0).toFixed(1)}%`;
+            }
+            
+            // Calculate success rate
+            if (data.detailedMetrics?.requestTimings && data.detailedMetrics.requestTimings.length > 0) {
+                const timings = data.detailedMetrics.requestTimings;
+                const successCount = timings.filter(r => r.statusCode < 400).length;
+                const successRate = ((successCount / timings.length) * 100).toFixed(1);
+                document.getElementById('overviewSuccessRate').textContent = `${successRate}%`;
+                
+                // Calculate average response time
+                const avgTime = timings.reduce((sum, r) => sum + r.duration, 0) / timings.length;
+                document.getElementById('overviewAvgResponse').textContent = `${avgTime.toFixed(0)}ms`;
+            }
+        }
+
+        async function refreshAll() {
+            updateOverview();
+            updateResources();
+            updateTraces();
+            updatePerformance();
+            updateLogs();
+            updateInfo();
+        }
+
+        function switchTab(tabId, element) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            element.classList.add('active');
+            updateFilterControls(tabId);
+            refreshAll();
+        }
+
+        function toggleAuto() {
+            autoRefresh = !autoRefresh;
+            document.getElementById('autoBtn').textContent = autoRefresh ? '⏱ Auto: ON' : '⏱ Auto: OFF';
+            if (autoRefresh) {
+                if (!ws || ws.readyState !== WebSocket.OPEN) {
+                    refreshInterval = setInterval(refreshAll, 2000);
+                }
+            } else {
+                clearInterval(refreshInterval);
+            }
+        }
+
+        function connectWebSocket() {
+            ws = new WebSocket(WS_API);
+
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                clearInterval(refreshInterval);
+                document.querySelector('.dot').style.background = '#14b8a6';
+            };
+
+            ws.onmessage = event => {
+                const data = JSON.parse(event.data);
+                updateUIWithWebSocketData(data);
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket disconnected. Attempting to reconnect...');
+                document.querySelector('.dot').style.background = '#ef4444';
+                setTimeout(connectWebSocket, 3000);
+                if (autoRefresh && !refreshInterval) {
+                    refreshInterval = setInterval(refreshAll, 2000);
+                }
+            };
+
+            ws.onerror = error => {
+                console.error('WebSocket error:', error);
+                document.querySelector('.dot').style.background = '#ef4444';
+                ws.close();
+            };
+        }
+
+        function updateUIWithWebSocketData(data) {
+            // Update header info
+            if (data.info) {
+                document.getElementById('pid').textContent = data.info.processId || 'N/A';
+                document.getElementById('session').textContent = data.info.sessionId?.substring(0, 12) || 'N/A';
+                document.getElementById('uptime').textContent = formatUptime(data.info.uptime);
+                document.getElementById('processName').textContent = data.info.processName || 'N/A';
+                document.getElementById('startTime').textContent = new Date(data.info.startTime).toLocaleString();
+                document.getElementById('logsDir').textContent = data.info.logsDir || 'N/A';
+
+                if (data.info.systemMetrics) {
+                    document.getElementById('cpuUsage').textContent = `${(data.info.systemMetrics.cpu.currentLoad || 0).toFixed(2)}%`;
+                    document.getElementById('totalMemory').textContent = formatBytes(data.info.systemMetrics.totalMemory);
+                    document.getElementById('freeMemory').textContent = formatBytes(data.info.systemMetrics.freeMemory);
+                    const usedMemory = data.info.systemMetrics.totalMemory - data.info.systemMetrics.freeMemory;
+                    const memoryUsagePercent = (usedMemory / data.info.systemMetrics.totalMemory * 100).toFixed(2);
+                    document.getElementById('memoryUsagePercent').textContent = `${memoryUsagePercent}%`;
+                }
+
+                if (data.info.logMetrics) {
+                    document.getElementById('logMetricsRequests').textContent = data.info.logMetrics.requests || 0;
+                    document.getElementById('logMetricsErrors').textContent = data.info.logMetrics.errors || 0;
+                    document.getElementById('logMetricsRejections').textContent = data.info.logMetrics.unhandledRejections || 0;
+                    document.getElementById('logMetricsWarnings').textContent = data.info.logMetrics.warnings || 0;
+                    document.getElementById('logMetricsCritical').textContent = data.info.logMetrics.critical || 0;
+                }
+
+                const socketServersBody = document.getElementById("socketServersTable")?.querySelector("tbody");
+                if (socketServersBody && data.info.socketServers && data.info.socketServers.length > 0) {
+                    socketServersBody.innerHTML = data.info.socketServers.map(server => `
+                        <tr class="tooltip">
+                            <td>${server.type}</td>
+                            <td>${server.port || "N/A"}</td>
+                            <td>${server.activeConnections}</td>
+                            <span class="tooltiptext"><pre>${server.creationStack}</pre></span>
+                        </tr>
+                    `).join("");
+                } else if (socketServersBody) {
+                    socketServersBody.innerHTML = "<tr><td colspan=\"4\" class=\"loading\">No socket servers detected.</td></tr>";
+                }
+
+                const socketConnectionsBody = document.getElementById("socketConnectionsTable")?.querySelector("tbody");
+                if (socketConnectionsBody && data.info.socketConnections && data.info.socketConnections.length > 0) {
+                    socketConnectionsBody.innerHTML = data.info.socketConnections.map(conn => `
+                        <tr class="tooltip">
+                            <td>${conn.type}</td>
+                            <td>${conn.remoteAddress || "N/A"}</td>
+                            <td>${conn.remotePort || "N/A"}</td>
+                            <span class="tooltiptext"><pre>${conn.creationStack}</pre></span>
+                        </tr>
+                    `).join("");
+                } else if (socketConnectionsBody) {
+                    socketConnectionsBody.innerHTML = "<tr><td colspan=\"4\" class=\"loading\">No socket connections detected.</td></tr>";
+                }
+            }
+
+            // Update overview metrics
+            if (data.health) {
+                document.getElementById('requests').textContent = data.health.requests || 0;
+                document.getElementById('rejections').textContent = data.health.unhandledRejections || 0;
+                document.getElementById('memory').textContent = formatBytes(data.health.memory?.heapUsed);
+                const lag = data.health.resources?.eventLoop?.p99;
+                document.getElementById('eventLoopLag').textContent = lag ? `${(lag / 1e6).toFixed(2)} ms` : 'N/A';
+            }
+
+            // Update resources
+            if (data.resources) {
+                document.getElementById('resHandles').textContent = data.resources.handles?.active_handles || 0;
+                document.getElementById('resRequests').textContent = data.resources.handles?.active_requests || 0;
+
+                const resourceBody = document.getElementById('resourceTable')?.querySelector('tbody');
+                if (resourceBody && data.resources.resourceMap && Object.keys(data.resources.resourceMap).length > 0) {
+                    resourceBody.innerHTML = Object.entries(data.resources.resourceMap).map(([type, { count, sources }]) => `
+                        <tr class="tooltip">
+                            <td>${type}</td><td>${count}</td>
+                            <span class="tooltiptext"><pre>${sources.join("\n\n")}</pre></span>
+                        </tr>
+                    `).join("");
+                } else if (resourceBody) {
+                    resourceBody.innerHTML = '<tr><td colspan="2" class="loading">No active handles detected.</td></tr>';
+                }
+
+                const gcBody = document.getElementById('gcTable')?.querySelector('tbody');
+                if (gcBody && data.resources.advanced?.gc && Object.keys(data.resources.advanced.gc).length > 0) {
+                    gcBody.innerHTML = Object.values(data.resources.advanced.gc).map(gc => `
+                        <tr><td>${gc.kindName}</td><td>${gc.count}</td><td>${gc.totalDuration.toFixed(2)}</td></tr>
+                    `).join('');
+                } else if (gcBody) {
+                    gcBody.innerHTML = '<tr><td colspan="3" class="loading">No GC data available.</td></tr>';
+                }
+            }
+
+            // Update traces
+            if (data.spans) {
+                rawData.spans = data.spans;
+                renderTraces();
+            }
+
+            // Update performance
+            if (data.detailedMetrics && data.detailedMetrics.requestTimings) {
+                rawData.timings = data.detailedMetrics.requestTimings;
+                renderPerformance();
+            }
+
+            // Update logs
+            if (data.logs) {
+                rawData.logs = data.logs;
+                renderLogs();
+            }
+
+            // Update overview stats
+            updateOverviewStats(data);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            connectWebSocket();
+            refreshAll();
+            if (autoRefresh) {
+                refreshInterval = setInterval(refreshAll, 2000);
+            }
+        });
+    </script>
+</body>
+</html>
